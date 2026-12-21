@@ -1,23 +1,27 @@
 varianta,17
-Mp,2
-Mg,1
-sx,1.2
-tx,3
-Mx,12
-F0x,15
-sy,0.6
-ty,2.4
-My,6
-F0y,10
-sz,0.25
-tz,1.4
-Mz,5
-a,0.5
-F0z,10
-?,0.05
-Tp,0.6
-Aadm,1.5
-S,0.1
-Lh,15000
-Tamb,25
-alimintarea,230
+Mp,2,
+Mg,1,
+sx,1.2,
+tx,3,
+Mx,12,
+F0x,15,
+sy,0.6,
+ty,2.4,
+My,6,
+F0y,10,
+sz,0.25,
+tz,1.4,
+Mz,5,
+a,0.5,
+F0z,10,
+?,0.05,
+Tp,0.6,
+Aadm,1.5,
+S,0.1,
+Lh,15000,
+Tamb,25,
+alimintarea,230,
+# componentele axelor: SB = șurub cu bile, CD = curea dințată, CP = cremalieră cu pinion (CR)
+comp z,SB,
+comp y,SB,
+comp x,CD,
