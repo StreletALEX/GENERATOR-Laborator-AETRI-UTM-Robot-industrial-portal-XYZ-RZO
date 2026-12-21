@@ -58,13 +58,22 @@ function citeText(s, V, id) {
   return s;
 }
 
+// Section numbers in the supplied AETRI guide, pp. 38–43.
+function guide(text,id) {
+  const refs = {1:1,2:1,3:2,4:3,5:4,6:5,7:id<=344?5:7,8:6,9:8,10:9,11:10,12:11};
+  return text.replace(/A\.1[–-]A\.2/g,'A.1').replace(/A\.(\d+)/g, (m,n)=>refs[n]?'A'+refs[n]:m)
+    .replace(/tabelele A1\b/g,'secțiunea A1').replace(/tabelul A(\d+)/g,'catalogul A$1')
+    .replace(/\*\*/g,'').replace(/\*Inerțiile la arborele pinionului\*/g,'Inerțiile la arborele pinionului');
+}
+
 function build(V) {
   const t = {};
   buildA(V, t);
   buildB(V, t);
+  require('./report_text')(V,t);
   for (const k of Object.keys(t)) {
     const fn = t[k];
-    t[k] = () => citeText(fn(), V, Number(k));
+    t[k] = () => guide(citeText(fn(), V, Number(k)), Number(k));
   }
   return t;
 }

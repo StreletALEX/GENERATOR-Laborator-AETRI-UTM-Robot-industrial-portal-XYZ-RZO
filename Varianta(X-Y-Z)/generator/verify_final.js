@@ -125,6 +125,11 @@ console.log('table cells checked:', cellN);
     'word/media/image2.png': path.join(path.dirname(OUT), 'ciclograma.png'),
     'word/media/image3.png': path.join(path.dirname(OUT), 'diagrame_sarcina.png'),
   };
+  if(V.beltStudy||V.mixedStudy) ['reglare','secventa','siguranta'].forEach((name,j)=>{
+    const file=path.join(path.dirname(OUT),name+'.png');
+    if(!fs.existsSync(file))throw Error('Missing diagram: '+file);
+    mediaExpect['word/media/image'+(4+j)+'.png']=file;
+  });
   for (const name of namesA) {
     if (exceptions.has(name)) continue;
     if (mediaExpect[name]) {
@@ -138,6 +143,55 @@ console.log('table cells checked:', cellN);
     if (Buffer.compare(a, b) !== 0) bad(`zip part differs: ${name}`);
   }
   console.log('zip parts compared (docx, core.xml; embedded figures vs variant PNGs)');
+}
+
+// Flattened text alone cannot distinguish a shifted digit from a correct exponent.
+{
+  const xml = new AdmZip(OUT).readAsText('word/document.xml');
+  const equations = xml.match(/<m:oMath\b[^>]*>[\s\S]*?<\/m:oMath>/g) || [];
+  const ids = srcUnits.filter(u=>u.type==='math').map(u=>u.id);
+  // One backlash formula and the redundant motor reserve disappear. The four
+  // old braking formulas are replaced by nine, plus two per speed-limited screw.
+  if (V.portal && xml.includes('(5.11)')) {
+    const remove=(id,n,...items)=>{const k=ids.indexOf(id);if(k<0)throw Error('Unknown equation '+id);ids.splice(k,n,...items)};
+    remove(V.axX.ds_joc_std>V.inp.ds?376:378,1);
+    remove(640,1);
+    const n=9+2*['Y','Z'].filter(a=>V.portal.stop[a].restricted).length;
+    remove(754,4,...Array.from({length:n},(_,j)=>'5.'+(6+j)));
+    require('./check_portal').check(V,OUT);
+  }
+  if (equations.length !== ids.length) bad('unexpected equation count');
+  for (const [id,count,exp] of [[244,12,3],[491,14,2],[516,7,2],[519,7,2]]) {
+    const eq=equations[ids.indexOf(id)]||'';
+    const powers=[...eq.matchAll(/<m:sup>([\s\S]*?)<\/m:sup>/g)].map(m=>m[1].replace(/<[^>]*>/g,''));
+    if(powers.length!==count || powers.some(x=>x!==String(exp)))bad('misplaced power in equation '+id);
+  }
+  if(V.beltStudy){
+    const {fmt:f}=require('./report'), {inp:p,axX:x,D}=V;
+    const equation=id=>equations[ids.indexOf(id)]||'';
+    const text=s=>s.replace(/<[^>]*>/g,'').replace(/\s/g,'');
+    function fraction(id,num,den){
+      const pairs=[...equation(id).matchAll(/<m:num>([\s\S]*?)<\/m:num>\s*<m:den>([\s\S]*?)<\/m:den>/g)];
+      if(!pairs.some(m=>text(m[1])===num&&text(m[2])===den))bad('Invalid numerator or denominator '+id+': '+num+' / '+den);
+    }
+    fraction(703,f(p.ds,6),'5');
+    fraction(381,'S+'+f(2*x.L1_end,5),'2');
+    fraction(381,f(p.SX,5)+'+'+f(2*x.L1_end,5),'2');
+    fraction(621,f(D.E_Z),f(V.Tc,5));
+    for(const [i,a] of [...'ZYX'].entries()){
+      const motor=V['mot'+a],r=[V.rred_Z,V.axY.rred,x.rred][i];
+      fraction(416+2*i,f(V['kin'+a].a,3),f(r*1000,4)+'·10-3');
+      fraction([548,577,598][i],f(D['Mech_'+a],3),f(motor.MN));
+      for(const j of [0,1])fraction(645+7*i+2*j,f(D[(j?'Mmax_':'Mech_')+a],3),f(motor.kM));
+    }
+    const squares=[...equation(369).matchAll(/<m:sup>([\s\S]*?)<\/m:sup>/g)];
+    if(squares.length!==1+x.Mout_faze.length||squares.some(m=>text(m[1])!=='2'))bad('Invalid output torque exponents');
+    if((equation(369).match(/<m:rad>/g)||[]).length!==2)bad('Missing output torque square root');
+    if((text(xml).match(/TimpuldedimensionareesteTc=/g)||[]).length!==2)bad('Missing design cycle');
+    if(/productivitățiestimate|duratabugetată/i.test(text(xml)))bad('Duplicate production rate');
+  }
+  if(V.axX.tip==='CR' && (equations[ids.indexOf(369)].match(/<m:rad>/g)||[]).length!==2)bad('RMS output torque requires two square roots');
+  if(/NaN|undefined|Infinity/.test(xml))bad('invalid value in Word');
 }
 
 console.log(fail === 0 ? '\nALL CHECKS PASSED' : `\n${fail} FAILURES`);

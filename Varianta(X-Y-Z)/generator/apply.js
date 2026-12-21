@@ -369,10 +369,13 @@ function main() {
         const isWheel = (tbUnit.id === 279 || tbUnit.id === 360);
         const nmotCol = 4; // "nmot [rot/min]" column index
         const maxNmot = isWheel ? Math.max(...gen.map(r => parseInt(String(r[nmotCol]).replace(/\D/g, ''), 10) || 0)) : 0;
+        // Reuse a data row for additional catalog and equipment entries.
+        const originalRows=rowSpans.length;
+        while(rowSpans.length<gen.length)rowSpans.push(rowSpans[originalRows-1]);
         rowSpans.forEach((row, ri) => {
           const rowXml = spanXml.slice(row.s, row.e);
           const cellSpans = findInnerSpans(rowXml, 'w:tc');
-          if (cellSpans.length !== tbUnit.rows[ri].length) throw new Error(`table ${tbUnit.id} row ${ri}: cells ${cellSpans.length} != ${tbUnit.rows[ri].length}`);
+          if (cellSpans.length !== tbUnit.rows[Math.min(ri,originalRows-1)].length) throw new Error(`table ${tbUnit.id} row ${ri}: cells ${cellSpans.length} != ${tbUnit.rows[Math.min(ri,originalRows-1)].length}`);
           let rOut = '';
           let cp = 0;
           cellSpans.forEach((cell, ci) => {
@@ -401,8 +404,14 @@ function main() {
           rOut += rowXml.slice(cp);
           if (isWheel) {
             const rowNmot = parseInt(String(gen[ri][nmotCol]).replace(/\D/g, ''), 10) || 0;
-            if (ri > 0) rOut = (rowNmot === maxNmot) ? boldRow(rOut) : unboldRow(rOut);
+            const selected = tbUnit.id === 279 && V.axY.tip === 'SB'
+              ? Number(gen[ri][0]) === V.axY.P
+              : tbUnit.id === 360 && V.axX.tip === 'CR'
+                ? Number(gen[ri][1]) === Math.round(V.axX.dp_m*1000)
+                : rowNmot === maxNmot;
+            if (ri > 0) rOut = selected ? boldRow(rOut) : unboldRow(rOut);
           }
+          if(ri>=originalRows)rOut=rOut.replace(/ w14:(?:paraId|textId)="[^"]*"/g,'');
           tOut += spanXml.slice(rp, row.s) + rOut;
           rp = row.e;
         });
@@ -459,8 +468,14 @@ function main() {
     });
     res += outXml.slice(mp);
     outXml = res;
+    // The template distributes prose over runs originally used for indices.
+    // Preserve native equation scripts and remove inherited offsets in plain text.
+    if(V.mixedStudy)outXml=outXml.replace(/<w:r(?:\s[^>]*)?>[\s\S]*?<\/w:r>/g,
+      run=>run.replace(/<w:(?:vertAlign|position)\b[^>]*\/>/g,''));
   }
 
+  // The first chapter already has pageBreakBefore. A second break after the TOC leaves a blank page.
+  outXml = outXml.replace(/(<\/w:sdt><w:p\b[^>]*><w:r>)<w:br w:type="page"\/>/, '$1<w:t xml:space="preserve"> </w:t>');
   // variant figures: Figura 1.2 (ciclograma) / Figura 2.1 (diagrame de sarcină)
   // live in word/media/image2.png / image3.png of the v20 template; they are
   // replaced with the variant's generated PNGs when these sit next to OUT
@@ -468,6 +483,11 @@ function main() {
     'word/media/image2.png': path.join(path.dirname(OUT), 'ciclograma.png'),
     'word/media/image3.png': path.join(path.dirname(OUT), 'diagrame_sarcina.png'),
   };
+  if(V.beltStudy||V.mixedStudy) ['reglare','secventa','siguranta'].forEach((name,j)=>{
+    const file=path.join(path.dirname(OUT),name+'.png');
+    if(!fs.existsSync(file))throw Error('Missing diagram: '+file);
+    mediaReplace['word/media/image'+(4+j)+'.png']=file;
+  });
   let mediaN = 0;
   const newZip = new AdmZip();
   for (const entry of zip.getEntries()) {
@@ -483,7 +503,7 @@ function main() {
     newZip.addFile(entry.entryName, data);
   }
   newZip.writeZip(OUT);
-  if (mediaN) console.log(`embedded figures replaced: ${mediaN}/2 (ciclograma, diagrame_sarcina)`);
+  if (mediaN) console.log(`embedded figures replaced: ${mediaN}/${Object.keys(mediaReplace).length}`);
   console.log(`written ${OUT}`);
   console.log(`changed: math ${stats.math}, paragraphs ${stats.para}, table cells ${stats.table}`);
 }

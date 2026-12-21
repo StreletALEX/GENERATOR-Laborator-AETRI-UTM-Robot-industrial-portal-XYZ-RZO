@@ -32,18 +32,18 @@ function buildTables(V) {
     ['masa prehensorului', 'mg', `${fN(inp.mg)} kg`],
     ['Axa X — cursa / timpul mișcării', 'SX / tX', `${fN(inp.SX)} m / ${fN(inp.tX)} s`],
     ['masa căruciorului X (cu grinda Y)', 'mX', `${fN(inp.mX)} kg`],
-    ['transmisia axei X', '—', X.tip === 'CR' ? 'cremalieră cu pinion (CR) + reductor planetar' : 'curea dințată (CD) cu reductor'],
+    ['transmisia axei X', '—', X.tip === 'CR' ? 'cremalieră – pinion (CP) + reductor planetar' : 'curea dințată (CD) + reductor planetar'],
     ['rezistența constantă pe axa X', 'F0X', `${fN(inp.F0X)} N`],
     ['Axa Y — cursa / timpul mișcării', 'SY / tY', `${fN(inp.SY)} m / ${fN(inp.tY)} s`],
     ['masa căruciorului Y', 'mY', `${fN(inp.mY)} kg`],
-    ['transmisia axei Y', '—', Y.tip === 'SB' ? 'șurub cu bile (ȘB), direct (i = 1)' : 'curea dințată (CD) cu reductor'],
+    ['transmisia axei Y', '—', Y.tip === 'SB' ? 'șurub cu bile (ȘB), direct (i = 1)' : 'curea dințată (CD) + reductor planetar'],
     ['rezistența constantă pe axa Y', 'F0Y', `${fN(inp.F0Y)} N`],
     ['Axa Z — cursa / timpul mișcării', 'hZ / tZ', `${fN(inp.hZ)} m / ${fN(inp.tZ)} s`],
     ['masa saniei verticale', 'mZ', `${fN(inp.mZ)} kg`],
-    ['gradul de echilibrare', 'α', `${fN(inp.alpha)} (${inp.alpha === 1 ? 'echilibrare completă' : 'contragreutate parțială'})`],
+    ['gradul de echilibrare', 'α', `${fN(inp.alpha)} (${inp.alpha === 1 ? 'echilibrare completă' : inp.alpha===0?'fără contragreutate':'contragreutate parțială'})`],
     ['transmisia axei Z', '—', 'șurub cu bile (ȘB)'],
     ['rezistența constantă pe axa Z', 'F0Z', `${fN(inp.F0Z)} N`],
-    ['coeficientul de frecare al ghidajelor', 'μ', fN(inp.mu)],
+    ['coeficientul de frecare al ghidajelor', 'μ', fN(inp.mu,5)],
     ['pauza de prindere / eliberare', 'tp', `${fN(inp.tp)} s`],
     ['accelerația admisă la prehensor', 'aadm', `${fN(inp.aadm)} m/s${SUP2}`],
     ['repetabilitatea de poziționare la prehensor', '±Δs', `±${fN(inp.ds)} mm`],
@@ -56,14 +56,14 @@ function buildTables(V) {
   // ---------- T33 stivuirea axelor (id 33) ----------
   T[33] = [
     ['Axa', 'Mișcarea', 'Cursa', 'Transmisia', 'Masele în mișcare'],
-    ['Z', 'translație verticală', `${fN(inp.hZ)} m`, `șurub cu bile + contragreutate (α = ${fN(inp.alpha)})`,
-      `sanie (${fN(inp.mZ)} kg) + prehensor (${fN(inp.mg)} kg) + piesă (${fN(inp.mp)} kg) + contragreutate`],
+    ['Z', 'translație verticală', `${fN(inp.hZ)} m`, `șurub cu bile (α = ${fN(inp.alpha)})`,
+      `sanie (${fN(inp.mZ)} kg) + prehensor (${fN(inp.mg)} kg) + piesă (${fN(inp.mp)} kg)${V.mcw?" + contragreutate":""}`],
     ['Y', 'translație transversală', `${fN(inp.SY)} m`, Y.tip === 'SB' ? 'șurub cu bile, direct (i = 1)' : 'curea dințată + reductor planetar', `căruciorul Y (${fN(inp.mY)} kg) + axa Z completă`],
     ['X', 'translație longitudinală', `${fN(inp.SX)} m`, X.tip === 'CR' ? 'cremalieră cu pinion + reductor planetar' : 'curea dințată + reductor planetar', `căruciorul X cu grinda (${fN(inp.mX)} kg) + axele Y și Z`],
   ];
 
   // ---------- T99 cinematica (id 99) ----------
-  const kinRow = (ax, S, t, k) => [ax, f(S, 1), fN(t), f(t / 3, 3), f(k.vmax, 3), f(k.a, 2), f(k.tmin, 2), '✓'];
+  const kinRow = (ax, S, t, k) => [ax, fN(S), fN(t), f(t / 3, 3), f(k.vmax, 3), f(k.a, 2), f(k.tmin, 2), t>=k.tmin?'✓':'✗'];
   T[99] = [['Axa', 'S [m]', 't [s]', 'ta [s]', 'vmax [m/s]', 'a [m/s²]', 'tmin [s]', 'a ≤ aadm'],
     kinRow('Z', inp.hZ, inp.tZ, kZ), kinRow('Y', inp.SY, inp.tY, kY), kinRow('X', inp.SX, inp.tX, kX)];
 
@@ -103,13 +103,13 @@ function buildTables(V) {
   // and column 4 stays numeric (apply.js bolds its max = the adopted pitch).
   const pitchRows = (A) => {
     const rows = [];
-    for (const c of A.candidates.filter(c => [10, 16, 20, 25].includes(c.P))) {
-      const verdict = !c.ns_ok ? '✗ turație' : (!c.ncr_ok ? `✗ ncr: 0,8·ncr = ${fi(c.ncr_adm)} < ns = ${fi(c.ns)}` : '✓ adoptat (0,8·ncr ≥ ns)');
+    for (const c of A.reportPitches) {
+      const verdict = !c.ns_ok ? '✗ turație' : (!c.ncr_ok ? `✗ ncr: 0,8·ncr = ${fi(c.ncr_adm)} < ns = ${fi(c.ns)}` : !c.d0n_ok ? '✗ d₀n' : c.P===A.P ? '✓ selectat' : 'admisibil');
       rows.push([String(c.P), fi(c.ns), c.ns_ok ? '✓' : '✗', verdict, fi(c.ncr_adm), f(c.rred_mm, 3)]);
     }
     return rows;
   };
-  const pitchHdr = ['P [mm]', 'ns [rot/min]', 'ns ≤ 2850', 'verdict', '0,8 ncr [rot/min]', 'rred [mm]'];
+  const pitchHdr = ['P [mm]', 'ns [rot/min]', 'ns ≤ '+V.n_lim, 'verdict', '0,8 ncr [rot/min]', 'rred [mm]'];
   const wheelRows = (vmax, useVmax4, A) => {
     const rows = [];
     const allRatios = [...CAT.RP_rapoarte['1_treapta'], ...CAT.RP_rapoarte['2_trepte']];  // 3,4,5,7,10,12,16,20,25,40,50,100
@@ -119,10 +119,10 @@ function buildTables(V) {
         rows.push([String(z), f(dp, 1), f(A.nr, 1), String(A.i), fi(A.nmot), f(A.rred * 1000, 2)]);
         continue;
       }
-      const vmaxv = useVmax4 ? Number(vmax.toFixed(4)) : vmax;
+      const vmaxv = vmax;
       const nr = 60 * vmaxv / (Math.PI * dp / 1000);
       let i = allRatios[0];
-      for (const r of allRatios) { if (nr * r <= 2850) i = r; else break; }
+      for (const r of allRatios) { if (nr * r <= V.n_lim) i = r; else break; }
       const nmot = Math.round(nr * i);
       const rred = dp / 2 / i;
       rows.push([String(z), f(dp, 1), f(nr, 1), String(i), fi(nmot), f(rred, 2)]);
@@ -140,8 +140,9 @@ function buildTables(V) {
     // tabelul 2.4 pentru cremalieră: candidații de pinion (m4 z20 e discutat ca alternativă);
     // coloana z — numărul de dinți (dp = m·z deosebește pinioanele cu același z)
     const hdr = ['z', 'dp [mm]', 'nr [rot/min]', 'i', 'nmot [rot/min]', 'rred [mm]'];
-    T[360] = [hdr, ...X.candidates.filter(c => ['m2 z20', 'm2 z25', 'm3 z20', 'm3 z25'].includes(c.tip)).map(c =>
-      [String(c.z), f(c.dp_mm, 0), f(c.nr, 1), String(c.i), fi(c.nmot), f(c.rred * 1000, 2)])];
+    if(V.mixedStudy)hdr[0]='Pinion';
+    T[360] = [hdr, ...(V.mixedStudy?X.candidates:X.candidates.filter(c=>c.tip!==X.pinion).slice(0,3).concat(X.ales)).map(c =>
+      [V.mixedStudy?c.tip:String(c.z), f(c.dp_mm, 0), f(c.nr, 1), String(c.i), fi(c.nmot), f(c.rred * 1000, 2)])];
   } else {
     T[360] = [wheelHdr, ...wheelRows(kX.vmax, false, X)];
   }
@@ -182,59 +183,25 @@ function buildTables(V) {
   T[513] = [['Axa', 'Mișcarea', 'Porțiunea', 'F [N]', 'MF [N·m]', 'MJ [N·m]', 'M [N·m]'], ...rows513];
 
   // ---------- T625 bilanțul puterilor (id 625) ----------
+  const bilanț=n=>V.beltStudy?f(n,2):fi(n);
   const bilRow = (ax, m, pv, e, pm, pct) => [ax, m.tip + (ax === 'Z' ? ' + frână' : ''),
-    m.PN_kW < 1 ? f(m.PN_kW, 2) : f(m.PN_kW, 1), fi(pv), fi(e), fi(pm), `${fi(pct)} %`];
+    m.PN_kW < 1 ? f(m.PN_kW, 2) : f(m.PN_kW, 1), fi(pv), bilanț(e), bilanț(pm), `${fi(pct)} %`];
   T[625] = [
     ['Axa', 'Motor', 'PN [kW]', 'Pvârf la motor [W]', 'energia motoare pe ciclu [J]', 'Pmed [W]', 'Mech/MN'],
     bilRow('Z', mZ, D.Pvarf_Z, D.E_Z, D.Pmed_Z, V.pct_Mech_Z),
     bilRow('Y', mY, D.Pvarf_Y, D.E_Y, D.Pmed_Y, V.pct_Mech_Y),
     bilRow('X', mX, D.Pvarf_X, D.E_X, D.Pmed_X, V.pct_Mech_X),
-    ['total', '', f(V.Pinst, 2), '', fi(V.E_tot), fi(V.Pmed_tot), ''],
+    ['total', '', f(V.Pinst, 2), '', bilanț(V.E_tot), bilanț(V.Pmed_tot), ''],
   ];
 
   // ---------- T727 lista de aparate (id 727) ----------
-  const LX = 2 * (inp.SX + 0.3) + Math.PI * X.dp / 1000, LY = 2 * (inp.SY + 0.3) + Math.PI * (Y.dp || 0) / 1000;
-  const beltAles = CAT.curele_AT10.find(c => c.tip === V.belt_ales);
+  const report=require('./report_tables')(V);
   T[727] = [
     ['Poz.', 'Denumire', 'Tip', 'Parametri', 'Buc.'],
     ['1', 'servomotor axa Z, cu frână și encoder absolut', `${mZ.tip} + frână`, `${f(mZ.PN_kW, 2)} kW, ${f(mZ.MN, 2)} N·m, Mfr ${f(mZ.Mfr, 1)} N·m`, '1'],
-    ['2', 'servomotor axa Y, cu encoder absolut', mY.tip, `${f(mY.PN_kW, 1)} kW, ${f(mY.MN, 2)} N·m`, '1'],
-    ['3', 'servomotor axa X, cu encoder absolut', mX.tip, `${f(mX.PN_kW, 1)} kW, ${f(mX.MN, 2)} N·m`, '1'],
-    ...(Y.tip === 'CD' && X.tip === 'CD' ? [
-      ['4', 'reductor planetar axele X și Y, joc redus', Y.i === X.i ? `RP-060-R, i = ${Y.i}` : `RP-060-R, i = ${Y.i} (Y), ${X.i} (X)`, `${fi(rp.MN)} / ${fi(rp.Mmax)} N·m, 5 arcmin`, '2'],
-      ['5', `roți dințate AT10 z = ${Y.z_ales}, b = ${fi(V.bw_Y * 1000)} mm`, '—', `dp ${f(Y.dp, 1)} mm`, '4'],
-      ['6', `curea dințată ${V.belt_X}, axa X, L ≈ ${f(LX, 1)} m (2 · ${fN(inp.SX + 0.3)} m + π dp)`, V.belt_X, `Fadm ${fi(V.axX.belt[V.belt_X].Fadm)} N`, '1'],
-      ['7', `curea dințată ${V.belt_Y}, axa Y, L ≈ ${f(LY, 1)} m (2 · ${fN(inp.SY + 0.3)} m + π dp)`, V.belt_Y, `Fadm ${fi(V.axY.belt[V.belt_Y].Fadm)} N`, '1'],
-      ['8', 'șurub cu bile axa Z, cu piuliță și lagăre', `ȘB 16×16, L = ${fi(V.L_surub * 1000)} mm`, `Ca ${fi(sb.Ca)} N`, '1'],
-      ['9', `contragreutate ${fN(V.mcw)} kg cu rolă și cablu`, '—', '—', '1'],
-      ['10', 'cuplă elastică cu burduf', '—', '—', '3'],
-      ['11', 'modul de rețea cu filtru EMC și chopper de frânare', V.alim_txt, `${V.modul_retea_kW} kW, rezistor intern ${fi(V.conv_ales.Pbr_W)} W`, '1'],
-      ['12', 'modul de axă (servoconvertor)', V.conv_ales.tip, `${fi(V.conv_ales.IN)} / ${fi(V.conv_ales.Imax)} A, EtherCAT, STO`, '3'],
-      ['13', 'riglă liniară magnetică axa X (opțiune recomandată)', '5 µm', `${fN(inp.SX)} m`, '1'],
-    ] : X.tip === 'CR' ? [
-      ['4', 'reductor planetar axa X, o treaptă', `RP-060, i = ${X.i}`, `${fi(rp.MN)}/${fi(rp.Mmax)} N·m, ${fi(X.rp_joc_std)} arcmin (–R: ${fi(X.rp_joc_R)})`, '1'],
-      ['5', `pinion de cremalieră ${X.ales.tip} + cremalieră ${X.mmod} pe axa X`, X.ales.tip, `dp ${fi(X.dp_mm)} mm, Ft,adm ${fi(X.Ft_adm)} N, clasa 6`, '1 + 1'],
-      ['6', 'șurub cu bile axa Y, cu piuliță și lagăre', `${Y.surub.tip}, L = ${fi(Y.L * 1000)} mm`, `Ca ${fi(Y.surub.Ca)} N`, '1'],
-      ['7', 'șurub cu bile axa Z, cu piuliță și lagăre', `ȘB 16×16, L = ${fi(V.L_surub * 1000)} mm`, `Ca ${fi(sb.Ca)} N`, '1'],
-      ['8', `contragreutate ${fN(V.mcw)} kg cu rolă și cablu`, `α = ${fN(inp.alpha)} (masă calculată, §2.1)`, 'cablu și rolă pe corpul axei Z', '1'],
-      ['9', 'cuplă elastică cu burduf (motor–șurub Y, motor–reductor X, motor–șurub Z)', '—', '—', '3'],
-      ['10', 'modul de rețea cu filtru EMC și chopper de frânare', V.alim_txt, `${V.modul_retea_kW} kW, rezistor intern ${fi(V.conv_ales_Y.Pbr_W)} W`, '1'],
-      ['11', 'module de axă (servoconvertoare)', `${V.conv_ales_Z.tip} (Z) + ${V.conv_ales_Y.tip} (Y, X)`, `${fi(V.conv_ales_Z.IN)}/${fi(V.conv_ales_Z.Imax)} A (Z), ${fi(V.conv_ales_Y.IN)}/${fi(V.conv_ales_Y.Imax)} A (Y, X), EtherCAT, STO`, '1 + 2'],
-      ['12', 'pinion dublu pretensionat pentru cremaliera X (opțiune la uzura jocului, §2.4.3)', '—', 'elimină jocul dintre dinți', '1'],
-      ['13', 'riglă liniară magnetică axa X (opțională — măsurare directă, fără jocul reductorului)', '5 µm', `${fN(inp.SX)} m`, '1'],
-    ] : Y.tip === 'SB' ? [
-      // Y = șurub cu bile + X = curea dințată cu reductor
-      ['4', `reductor planetar axa X, ${X.i_1t ? 'o treaptă' : 'două trepte'}`, `RP-060, i = ${X.i}`, `${fi(rp.MN)}/${fi(rp.Mmax)} N·m, ${X.rp_joc_std} arcmin (–R: ${X.rp_joc_R})`, '1'],
-      ['5', `roți dințate AT10 z = ${X.z_ales}, b = ${fi(V.bw_X * 1000)} mm`, '—', `dp ${f(X.dp, 1)} mm`, '2'],
-      ['6', `curea dințată ${V.belt_X}, axa X, L ≈ ${f(LX, 1)} m (2 · ${fN(inp.SX + 0.3)} m + π dp)`, V.belt_X, `Fadm ${fi(X.belt[V.belt_X].Fadm)} N`, '1'],
-      ['7', 'șurub cu bile axa Y, cu piuliță și lagăre', `${Y.surub.tip}, L = ${fi(Y.L * 1000)} mm`, `Ca ${fi(Y.surub.Ca)} N`, '1'],
-      ['8', 'șurub cu bile axa Z, cu piuliță și lagăre', `ȘB 16×16, L = ${fi(V.L_surub * 1000)} mm`, `Ca ${fi(sb.Ca)} N`, '1'],
-      ['9', `contragreutate ${fN(V.mcw)} kg cu rolă și cablu`, `α = ${fN(inp.alpha)} (masă calculată, §2.1)`, 'cablu și rolă pe corpul axei Z', '1'],
-      ['10', 'cuplă elastică cu burduf (motor–șurub Y, motor–reductor X, motor–șurub Z)', '—', '—', '3'],
-      ['11', 'modul de rețea cu filtru EMC și chopper de frânare', V.alim_txt, `${V.modul_retea_kW} kW, rezistor intern ${fi(V.conv_ales_Z.Pbr_W)} W (${V.conv_ales_Z.tip})`, '1'],
-      ['12', 'module de axă (servoconvertoare)', `${V.conv_ales_Z.tip} (Z) + ${V.conv_ales_Y.tip} (Y, X)`, `${fi(V.conv_ales_Z.IN)}/${fi(V.conv_ales_Z.Imax)} A (Z), ${fi(V.conv_ales_Y.IN)}/${fi(V.conv_ales_Y.Imax)} A (Y, X), EtherCAT, STO`, '1 + 2'],
-      ['13', 'riglă liniară magnetică axa X (măsura a treia de la fe, §4.4)', '5 µm', `${fN(inp.SX)} m`, '1'],
-    ] : []),
+    ['2', 'servomotor axa Y, cu encoder absolut', mY.tip, `${fN(mY.PN_kW)} kW, ${f(mY.MN, 2)} N·m`, '1'],
+    ['3', 'servomotor axa X, cu encoder absolut', mX.tip, `${fN(mX.PN_kW)} kW, ${f(mX.MN, 2)} N·m`, '1'],
+    ...report.rows,
     ['14', 'PLC cu funcții de mișcare, master EtherCAT', '—', '3 axe, ciclu 1 ms', '1'],
     ['15', 'module I/O digitale', '24 V', '16 DI + 16 DO', '1'],
     ['16', 'panou operator HMI', '7″', '—', '1'],
@@ -246,49 +213,15 @@ function buildTables(V) {
     ['22', 'prehensor cu vacuum, ejector, senzor de vacuum', '—', `${fN(inp.mp)} kg`, '1'],
     ['23', 'senzor optic „cutie în A”', 'PNP', '—', '1'],
     ['24', 'sursă 24 V c.c.', '5 A', '—', '1'],
-    ['25', 'întreruptor automat 3P + diferențial tip B', '16 A, 30 mA', '—', '1 + 1'],
+    ['25', 'întreruptor automat '+V.breaker_poles+' + diferențial tip B', V.breaker_A+' A, 30 mA', '—', '1 + 1'],
     ['26', 'coloană de semnalizare', '24 V', '—', '1'],
-    ['27', 'contactor principal (treapta a doua a opririi de urgență), cu contact auxiliar de diagnoză', '3P, AC-3', '12 A, bobină 24 V c.c.', '1'],
+    ['27', 'contactor principal (treapta a doua a opririi de urgență), cu contact auxiliar de diagnoză', V.faze===1?'2P, monofazat':'3P, AC-3', '12 A, bobină 24 V c.c.', '1'],
     ['28', 'panou mobil de reglaj cu butoane cu acționare menținută (hold-to-run) și dispozitiv de validare (enabling switch); butoane START/STOP/RESET, comutator de mod cu cheie', '—', '24 V c.c.', '1'],
   ];
 
   // ---------- T826 anexa — date de catalog (id 826) ----------
-  const conv = V.conv_ales;
-  const m10 = CAT.motoare_SM.find(m => m.tip === 'SM-10-100');
-  const motorLine = m => `${f(m.PN_kW, 1)} kW; ${fi(m.nN)} rot/min; nmax ${fi(m.nmax)}; MN ${f(m.MN, 2)} N·m; Mmax ${fN(m.Mmax)} N·m; IN ${fN(m.IN)} A; Imax ${fN(m.Imax)} A; kM ${f(m.kM, 2)} N·m/A; Jr ${fN(m['Jr_1e-4'])}·10${M4} kg·m${SUP2}`;
-  T[826] = [
-    ['Componenta', 'Date de catalog'],
-    [mZ.tip, `${f(mZ.PN_kW, 2)} kW; 3000 rot/min; MN ${f(mZ.MN, 2)} N·m; Mmax ${f(mZ.Mmax, 2)} N·m; IN ${f(mZ.IN, 1)} A; Imax ${f(mZ.Imax, 1)} A; kM ${f(mZ.kM, 2)} N·m/A; Jr ${fN(mZ['Jr_1e-4'])}·10${M4} kg·m${SUP2}; frână ${f(mZ.Mfr, 1)} N·m (Jfr ${fN(mZ['Jfr_1e-4'])}·10${M4})`],
-    ...(mX.tip !== mY.tip
-      ? [[mX.tip, `${fN(mX.PN_kW)} kW; 3000 rot/min; nmax 4000; MN ${f(mX.MN, 2)} N·m; Mmax ${f(mX.Mmax, 2)} N·m; IN ${f(mX.IN, 1)} A; Imax ${f(mX.Imax, 1)} A; kM ${f(mX.kM, 2)} N·m/A; Jr ${fN(mX['Jr_1e-4'])}·10${M4} kg·m${SUP2}`]]
-      : Y.tip === 'CD' && X.tip === 'CD'
-        ? [['SM-06-040', `0,4 kW; MN 1,27 N·m; Jr 0,28·10${M4} kg·m${SUP2}; frână 1,3 N·m (candidat neadoptat)`]]
-        : [['SM-06-040', `0,4 kW; MN 1,27 N·m; Jr 0,28·10${M4} kg·m${SUP2}; candidat neadoptat: raportul inerțiilor ${f(V.Jext_Y / 0.28e-4, 0)} (Y) / ${f(V.Jext_X / 0.28e-4, 0)} (X), peste 20`]]),
-    Y.tip === 'CD' && X.tip === 'CD'
-      ? [mY.tip, `1,0 kW; 3000 rot/min; nmax 4500; MN ${f(mY.MN, 2)} N·m; Mmax ${f(mY.Mmax, 2)} N·m; IN ${f(mY.IN, 1)} A; Imax ${f(mY.Imax, 1)} A; kM ${f(mY.kM, 2)} N·m/A; Jr ${fN(mY['Jr_1e-4'])}·10${M4} kg·m${SUP2}; 4,3 kg; flanșă 100 mm`]
-      : [`${mY.tip} (axa Y)`, motorLine(mY) + '; flanșă ' + fi(mY.flansa) + ' mm' + (mY.tip !== 'SM-10-100' && mX.tip !== 'SM-10-100' ? ' | SM-10-100 (candidat neadoptat): ' + motorLine(m10) : '')],
-    Y.tip === 'CD' && X.tip === 'CD'
-      ? ['RP-060-R', `${Y.i === X.i ? `i = ${Y.i} (2 trepte)` : `i = ${Y.i} (Y), ${X.i} (X) (2 trepte)`}; MN ${fi(rp.MN)} N·m; Mmax ${fi(rp.Mmax)} N·m; J1 ${fN(rp['J1_1e-4'])}·10${M4}; J2 ${fN(rp['J2_1e-4'])}·10${M4} kg·m${SUP2}; η 0,94; joc 10 arcmin (2 trepte, standard), 5 arcmin (varianta cu joc redus); nin,max ${fi(rp.nin_max)}; 1,0 kg`]
-      : ['RP-060 (axa X, o treaptă)', `i = ${X.i}; MN ${fi(rp.MN)} N·m; Mmax ${fi(rp.Mmax)} N·m; J1 ${fN(rp['J1_1e-4'])}·10${M4} kg·m${SUP2} (la intrare); η ${fN(X.eta_red)}; joc ${fi(rp.joc_1tr_arcmin)} arcmin (standard), ${fi(CAT.RP_joc_redus_arcmin['1_treapta'])} arcmin (varianta -R); nin,max ${fi(rp.nin_max)} rot/min; ${f(rp.m_kg, 1)} kg`],
-    Y.tip === 'CD' && X.tip === 'CD'
-      ? ['ȘB 16×16', `dr ${f(sb.dr, 1)} mm; Ca ${fi(sb.Ca)} N; C0a ${fiG(sb.C0a)} N; J′ ${fN(sb['Jp_1e-4'])}·10${M4} kg·m${SUP2}/m; η 0,93`]
-      : [`${sb.tip} (Z) / ${Y.surub.tip} (Y)`, `Z: dr ${f(sb.dr, 1)} mm; Ca ${fi(sb.Ca)} N; C0a ${fiG(sb.C0a)} N; J′ ${f(sb['Jp_1e-4'], 1)}·10${M4} kg·m${SUP2}/m; η ${fN(sb.eta)} | Y: dr ${f(Y.surub.dr, 1)} mm; Ca ${fi(Y.surub.Ca)} N; C0a ${fiG(Y.surub.C0a)} N; J′ ${f(Y.surub['Jp_1e-4'], 1)}·10${M4} kg·m${SUP2}/m; η ${fN(Y.surub.eta)}`],
-    ...(Y.tip === 'CD' && X.tip === 'CD' ? [
-      ...(V.belt_Y !== V.belt_X ? [
-        [V.belt_Y + ' (Y) / ' + V.belt_X + ' (X)', `Y: b = ${fi(V.axY.belt[V.belt_Y].b)} mm; Fadm ${fi(V.axY.belt[V.belt_Y].Fadm)} N; csp ${f(V.axY.belt[V.belt_Y].csp, 2)}·10${SUP6} N; ${fN(V.axY.belt[V.belt_Y].mp)} kg/m (roți z = ${Y.z_ales}, dp = ${f(Y.dp, 1)} mm) | X: b = ${fi(V.axX.belt[V.belt_X].b)} mm; Fadm ${fi(V.axX.belt[V.belt_X].Fadm)} N; csp ${f(V.axX.belt[V.belt_X].csp, 2)}·10${SUP6} N; ${fN(V.axX.belt[V.belt_X].mp)} kg/m (roți z = ${X.z_ales}, dp = ${f(X.dp, 1)} mm)`],
-      ] : [
-        [V.belt_ales, `b = ${fi(V.bw * 1000)} mm; Fadm ${fi(beltAles.Fadm)} N; csp ${f(beltAles.csp_1e6, 2)}·10${SUP6} N; ${fN(beltAles.mp_kg_m)} kg/m; roți z = ${Y.z_ales}, dp = ${f(Y.dp, 1)} mm (AT10-25: 900 N, 0,62·10${SUP6} N${V.belt_ales === 'AT10-32' ? '; AT10-75: csp 1,9·10' + SUP6 + ' N' : '; AT10-32: 1200 N, 0,80·10' + SUP6 + ' N'})`],
-      ]),
-    ] : X.tip === 'CR' ? [
-      [`cremalieră ${X.mmod} + pinion ${X.ales.tip} (X)`, `pinion: dp ${fi(X.dp_mm)} mm, z = ${X.z_ales}, Ft,adm ${fi(X.Ft_adm)} N; cremalieră oțel călit clasa 6; η ${fN(CAT.constant.eta_cremaliera)}`],
-    ] : [
-      [`${V.belt_X} (X)`, `b = ${fi(V.axX.belt[V.belt_X].b)} mm; Fadm ${fi(V.axX.belt[V.belt_X].Fadm)} N; csp ${f(V.axX.belt[V.belt_X].csp, 2)}·10${SUP6} N; ${fN(V.axX.belt[V.belt_X].mp)} kg/m; roți z = ${X.z_ales}, dp = ${f(X.dp, 1)} mm; η ${fN(CAT.constant.eta_curea)}`],
-    ]),
-    Y.tip === 'CD' && X.tip === 'CD'
-      ? [conv.tip, `${conv.alim.replace('×', ' × ')}; ${fi(conv.IN)} / ${fi(conv.Imax)} A; ≤ ${fN(conv.Pmotor_max_kW)} kW; chopper intern ${fi(conv.Pbr_W)} W; Rmin ${fi(conv.Rmin_ohm)} Ω; Udc ${fi(conv.Udc)} V; STO; EtherCAT`]
-      : [`${V.conv_ales_Z.tip} (Z) / ${V.conv_ales_Y.tip} (Y, X)`, `${V.conv_ales_Z.alim.replace('×', ' × ')}; ${V.conv_ales_Z.tip}: ${fi(V.conv_ales_Z.IN)}/${fi(V.conv_ales_Z.Imax)} A, ≤ ${fN(V.conv_ales_Z.Pmotor_max_kW)} kW, chopper ${fi(V.conv_ales_Z.Pbr_W)} W, Rmin ${fi(V.conv_ales_Z.Rmin_ohm)} Ω; ${V.conv_ales_Y.tip}: ${fi(V.conv_ales_Y.IN)}/${fi(V.conv_ales_Y.Imax)} A, ≤ ${fN(V.conv_ales_Y.Pmotor_max_kW)} kW, chopper ${fi(V.conv_ales_Y.Pbr_W)} W, Rmin ${fi(V.conv_ales_Y.Rmin_ohm)} Ω; Udc ${fi(V.conv_ales_Z.Udc)} V; STO; EtherCAT`],
-  ];
-
+  if(V.mixedStudy?.linear)T[727].push([String(T[727].length),'riglă liniară Y','reacție de poziție','rezoluție ≤ '+require('./report').fmt(V.mixedStudy.scale,5)+' mm','1']);
+  T[826]=report.catalog;
   return T;
 }
 
